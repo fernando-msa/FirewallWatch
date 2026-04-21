@@ -44,12 +44,34 @@ function riskColor(level: string) {
   return COLORS.riskLow;
 }
 
+export interface PdfExportFilters {
+  minScore: number;
+  severities: Array<"low" | "medium" | "high">;
+  includeCharts: boolean;
+  includeEvidence: boolean;
+}
+
 export async function exportAnalysisPdf(opts: {
   filename: string;
   summary: AnalysisSummary;
   chartsEl: HTMLElement | null;
+  filters?: PdfExportFilters;
 }) {
-  const { filename, summary, chartsEl } = opts;
+  const { filename, chartsEl } = opts;
+  const f: PdfExportFilters = opts.filters ?? {
+    minScore: 0,
+    severities: ["low", "medium", "high"],
+    includeCharts: true,
+    includeEvidence: true,
+  };
+
+  // Apply filters to a shallow copy of the summary
+  const summary: AnalysisSummary = {
+    ...opts.summary,
+    suspiciousIps: opts.summary.suspiciousIps.filter((s) => s.score >= f.minScore),
+    patterns: opts.summary.patterns.filter((p) => f.severities.includes(p.severity)),
+  };
+
   const pdf = new jsPDF({ unit: "pt", format: "a4" });
   const W = pdf.internal.pageSize.getWidth();
   const H = pdf.internal.pageSize.getHeight();
@@ -78,6 +100,22 @@ export async function exportAnalysisPdf(opts: {
     M,
     82,
   );
+
+  // Active filter summary
+  const filterParts: string[] = [];
+  if (f.minScore > 0) filterParts.push(`score ≥ ${f.minScore}`);
+  if (f.severities.length < 3)
+    filterParts.push(
+      `severidade: ${f.severities.map((s) => RISK_LABEL[s] ?? s).join(", ")}`,
+    );
+  if (!f.includeCharts) filterParts.push("sem gráficos");
+  if (!f.includeEvidence) filterParts.push("sem evidências");
+  if (filterParts.length > 0) {
+    setText(pdf, COLORS.ember);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(8);
+    pdf.text(`Filtros: ${filterParts.join(" · ")}`, M, 96);
+  }
 
   // Risk badge
   const rc = riskColor(summary.riskLevel);
@@ -119,7 +157,7 @@ export async function exportAnalysisPdf(opts: {
   let y = cardsY + 80;
 
   // Charts snapshot
-  if (chartsEl) {
+  if (chartsEl && f.includeCharts) {
     try {
       const canvas = await html2canvas(chartsEl, {
         backgroundColor: "#161616",
@@ -205,9 +243,9 @@ export async function exportAnalysisPdf(opts: {
   }
 
   // Evidence appendix — raw log excerpts per pattern
-  const patternsWithSamples = summary.patterns.filter(
-    (p) => p.rawSamples && p.rawSamples.length > 0,
-  );
+  const patternsWithSamples = f.includeEvidence
+    ? summary.patterns.filter((p) => p.rawSamples && p.rawSamples.length > 0)
+    : [];
   if (patternsWithSamples.length > 0) {
     pdf.addPage();
     setFill(pdf, COLORS.bg);

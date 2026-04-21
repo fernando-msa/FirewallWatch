@@ -13,14 +13,25 @@ import {
   Cell,
   Legend,
 } from "recharts";
-import { Activity, Ban, Globe2, ShieldAlert, AlertTriangle, Network, FileDown, Loader2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { Activity, Ban, Globe2, ShieldAlert, AlertTriangle, Network, FileDown, Loader2, SlidersHorizontal } from "lucide-react";
+import { useRef, useState, useMemo } from "react";
 import { toast } from "sonner";
 import type { AnalysisSummary } from "@/lib/log-parser";
 import { RiskBadge } from "./RiskBadge";
 import { StatCard } from "./StatCard";
 import { cn } from "@/lib/utils";
-import { exportAnalysisPdf } from "@/lib/pdf-export";
+import { exportAnalysisPdf, type PdfExportFilters } from "@/lib/pdf-export";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Slider } from "@/components/ui/slider";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 
 interface Props {
   filename: string;
@@ -47,11 +58,31 @@ export function Dashboard({ filename, summary, onReset }: Props) {
   const denyRate = summary.total > 0 ? Math.round((summary.denied / summary.total) * 100) : 0;
   const chartsRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [minScore, setMinScore] = useState(0);
+  const [sevHigh, setSevHigh] = useState(true);
+  const [sevMedium, setSevMedium] = useState(true);
+  const [sevLow, setSevLow] = useState(true);
+  const [includeCharts, setIncludeCharts] = useState(true);
+  const [includeEvidence, setIncludeEvidence] = useState(true);
 
-  const handleExport = async () => {
+  const filteredCount = useMemo(
+    () => summary.suspiciousIps.filter((s) => s.score >= minScore).length,
+    [summary.suspiciousIps, minScore],
+  );
+  const filteredPatterns = useMemo(() => {
+    const sev: Array<"low" | "medium" | "high"> = [];
+    if (sevHigh) sev.push("high");
+    if (sevMedium) sev.push("medium");
+    if (sevLow) sev.push("low");
+    return summary.patterns.filter((p) => sev.includes(p.severity)).length;
+  }, [summary.patterns, sevHigh, sevMedium, sevLow]);
+
+  const handleExport = async (filters?: PdfExportFilters) => {
     setExporting(true);
+    setFilterOpen(false);
     try {
-      await exportAnalysisPdf({ filename, summary, chartsEl: chartsRef.current });
+      await exportAnalysisPdf({ filename, summary, chartsEl: chartsRef.current, filters });
       toast.success("Relatório PDF gerado.");
     } catch (e) {
       console.error(e);
@@ -59,6 +90,14 @@ export function Dashboard({ filename, summary, onReset }: Props) {
     } finally {
       setExporting(false);
     }
+  };
+
+  const handleFilteredExport = () => {
+    const severities: Array<"low" | "medium" | "high"> = [];
+    if (sevHigh) severities.push("high");
+    if (sevMedium) severities.push("medium");
+    if (sevLow) severities.push("low");
+    handleExport({ minScore, severities, includeCharts, includeEvidence });
   };
 
   return (
@@ -76,12 +115,21 @@ export function Dashboard({ filename, summary, onReset }: Props) {
         </div>
         <div className="flex flex-wrap gap-2 self-start">
           <button
-            onClick={handleExport}
+            onClick={() => handleExport()}
             disabled={exporting}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed font-mono text-xs uppercase tracking-wider transition-colors"
           >
             {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
             {exporting ? "Gerando…" : "Exportar PDF"}
+          </button>
+          <button
+            onClick={() => setFilterOpen(true)}
+            disabled={exporting}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-border hover:border-primary/60 hover:bg-primary/10 disabled:opacity-60 font-mono text-xs uppercase tracking-wider transition-colors"
+            title="Exportar PDF com filtros"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filtros
           </button>
           <button
             onClick={onReset}
@@ -264,6 +312,112 @@ export function Dashboard({ filename, summary, onReset }: Props) {
           </div>
         </div>
       )}
+
+      {/* Export filters dialog */}
+      <Dialog open={filterOpen} onOpenChange={setFilterOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-mono">Filtros do relatório</DialogTitle>
+            <DialogDescription>
+              Refine o conteúdo do PDF antes da exportação.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-6 py-2">
+            {/* Min score */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <Label className="font-mono text-xs uppercase tracking-wider">
+                  Score mínimo dos IPs
+                </Label>
+                <span className="font-mono text-sm font-bold text-primary tabular-nums">
+                  {minScore}
+                </span>
+              </div>
+              <Slider
+                value={[minScore]}
+                min={0}
+                max={100}
+                step={5}
+                onValueChange={(v) => setMinScore(v[0])}
+              />
+              <p className="font-mono text-[10px] text-muted-foreground">
+                {filteredCount} de {summary.suspiciousIps.length} IP(s) serão incluídos
+              </p>
+            </div>
+
+            {/* Severities */}
+            <div className="space-y-3">
+              <Label className="font-mono text-xs uppercase tracking-wider">
+                Severidade dos padrões
+              </Label>
+              <div className="space-y-2">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Checkbox checked={sevHigh} onCheckedChange={(v) => setSevHigh(!!v)} />
+                  <span className="font-mono text-xs">
+                    <span className="text-risk-high font-bold">Alto</span> — apenas crítico
+                  </span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Checkbox checked={sevMedium} onCheckedChange={(v) => setSevMedium(!!v)} />
+                  <span className="font-mono text-xs">
+                    <span className="text-risk-medium font-bold">Médio</span>
+                  </span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Checkbox checked={sevLow} onCheckedChange={(v) => setSevLow(!!v)} />
+                  <span className="font-mono text-xs">
+                    <span className="text-risk-low font-bold">Baixo</span>
+                  </span>
+                </label>
+              </div>
+              <p className="font-mono text-[10px] text-muted-foreground">
+                {filteredPatterns} de {summary.patterns.length} padrão(ões) serão incluídos
+              </p>
+            </div>
+
+            {/* Sections */}
+            <div className="space-y-3">
+              <Label className="font-mono text-xs uppercase tracking-wider">Seções</Label>
+              <div className="space-y-2">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Checkbox checked={includeCharts} onCheckedChange={(v) => setIncludeCharts(!!v)} />
+                  <span className="font-mono text-xs">Incluir gráficos</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Checkbox
+                    checked={includeEvidence}
+                    onCheckedChange={(v) => setIncludeEvidence(!!v)}
+                  />
+                  <span className="font-mono text-xs">Incluir anexo de evidências</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-2">
+            <button
+              onClick={() => {
+                setMinScore(60);
+                setSevHigh(true);
+                setSevMedium(false);
+                setSevLow(false);
+              }}
+              className="px-3 py-2 rounded-md border border-border hover:border-primary/60 hover:bg-primary/10 font-mono text-[10px] uppercase tracking-wider transition-colors"
+            >
+              Apenas alto risco
+            </button>
+            <button
+              onClick={handleFilteredExport}
+              disabled={exporting || (filteredCount === 0 && filteredPatterns === 0)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed font-mono text-xs uppercase tracking-wider transition-colors"
+            >
+              {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+              Exportar filtrado
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
