@@ -40,6 +40,7 @@ export interface AttackPattern {
   severity: "low" | "medium" | "high";
   evidence: string[];
   count: number;
+  rawSamples?: string[];
 }
 
 const IP_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
@@ -205,15 +206,28 @@ export function analyzeEvents(events: LogEvent[], format: LogFormat): AnalysisSu
 
   const patterns: AttackPattern[] = [];
 
+  const sampleFor = (predicate: (e: LogEvent) => boolean, limit = 6): string[] => {
+    const out: string[] = [];
+    for (const e of events) {
+      if (predicate(e)) {
+        out.push(e.raw);
+        if (out.length >= limit) break;
+      }
+    }
+    return out;
+  };
+
   // Port scan
   const scanners = suspicious.filter((s) => s.uniquePorts >= 10);
   if (scanners.length > 0) {
+    const scannerIps = new Set(scanners.map((s) => s.ip));
     patterns.push({
       type: "Port Scan",
       description: "Varredura de portas detectada — IPs sondando múltiplas portas em um curto período.",
       severity: scanners.length > 3 ? "high" : "medium",
       evidence: scanners.slice(0, 5).map((s) => `${s.ip} → ${s.uniquePorts} portas`),
       count: scanners.length,
+      rawSamples: sampleFor((e) => !!e.src_ip && scannerIps.has(e.src_ip)),
     });
   }
 
@@ -223,12 +237,21 @@ export function analyzeEvents(events: LogEvent[], format: LogFormat): AnalysisSu
     ([, m]) => m.denied >= 15 && Array.from(m.ports).some((p) => bfPorts.has(p)),
   );
   if (bf.length > 0) {
+    const bfIps = new Set(bf.map(([ip]) => ip));
     patterns.push({
       type: "Brute Force",
       description: "Múltiplas tentativas falhas em portas de autenticação (SSH/RDP/FTP/DB).",
       severity: "high",
       evidence: bf.slice(0, 5).map(([ip, m]) => `${ip} → ${m.denied} bloqueios`),
       count: bf.length,
+      rawSamples: sampleFor(
+        (e) =>
+          !!e.src_ip &&
+          bfIps.has(e.src_ip) &&
+          (e.action === "deny" || e.action === "drop" || e.action === "reject") &&
+          !!e.port &&
+          bfPorts.has(e.port),
+      ),
     });
   }
 
@@ -240,6 +263,9 @@ export function analyzeEvents(events: LogEvent[], format: LogFormat): AnalysisSu
       severity: "medium",
       evidence: [`${denied} de ${events.length} eventos`],
       count: denied,
+      rawSamples: sampleFor(
+        (e) => e.action === "deny" || e.action === "drop" || e.action === "reject",
+      ),
     });
   }
 
@@ -260,6 +286,7 @@ export function analyzeEvents(events: LogEvent[], format: LogFormat): AnalysisSu
         severity: "high",
         evidence: [`Porta ${port} • ${ipSet.size} IPs únicos`],
         count: ipSet.size,
+        rawSamples: sampleFor((e) => e.port === port),
       });
     }
   }

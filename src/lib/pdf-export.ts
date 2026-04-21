@@ -204,6 +204,88 @@ export async function exportAnalysisPdf(opts: {
     }
   }
 
+  // Evidence appendix — raw log excerpts per pattern
+  const patternsWithSamples = summary.patterns.filter(
+    (p) => p.rawSamples && p.rawSamples.length > 0,
+  );
+  if (patternsWithSamples.length > 0) {
+    pdf.addPage();
+    setFill(pdf, COLORS.bg);
+    pdf.rect(0, 0, W, H, "F");
+    setFill(pdf, COLORS.ember);
+    pdf.rect(0, 0, W, 6, "F");
+
+    setText(pdf, COLORS.text);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(16);
+    pdf.text("Anexo · Evidências do log", M, 50);
+    setText(pdf, COLORS.muted);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(9);
+    pdf.text("Trechos brutos do arquivo que dispararam cada padrão detectado.", M, 66);
+
+    let ay = 90;
+    for (const p of patternsWithSamples) {
+      const samples = p.rawSamples ?? [];
+      // Section header
+      if (ay > H - 80) {
+        pdf.addPage();
+        setFill(pdf, COLORS.bg);
+        pdf.rect(0, 0, W, H, "F");
+        ay = 50;
+      }
+      const sc = riskColor(p.severity);
+      setFill(pdf, sc);
+      pdf.rect(M, ay - 10, 3, 16, "F");
+      setText(pdf, COLORS.text);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(12);
+      pdf.text(p.type, M + 10, ay + 2);
+      setText(pdf, COLORS.muted);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(8);
+      pdf.text(`${samples.length} amostra(s)`, W - M - 80, ay + 2);
+      ay += 16;
+
+      for (let i = 0; i < samples.length; i++) {
+        const raw = samples[i];
+        const lines = pdf.splitTextToSize(raw, W - M * 2 - 20);
+        const blockH = lines.length * 10 + 8;
+
+        if (ay + blockH > H - 40) {
+          pdf.addPage();
+          setFill(pdf, COLORS.bg);
+          pdf.rect(0, 0, W, H, "F");
+          ay = 50;
+          pdf.setFont("courier", "normal");
+          pdf.setFontSize(8);
+        }
+
+        setFill(pdf, COLORS.surface);
+        setDraw(pdf, COLORS.border);
+        pdf.setLineWidth(0.3);
+        pdf.roundedRect(M, ay, W - M * 2, blockH, 3, 3, "FD");
+
+        // Index marker
+        setText(pdf, COLORS.ember);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(7);
+        pdf.text(`#${i + 1}`, M + 6, ay + 10);
+
+        // Raw content
+        setText(pdf, COLORS.text);
+        pdf.setFont("courier", "normal");
+        pdf.setFontSize(8);
+        lines.forEach((ln: string, idx: number) => {
+          pdf.text(ln, M + 24, ay + 10 + idx * 10);
+        });
+
+        ay += blockH + 4;
+      }
+      ay += 10;
+    }
+  }
+
   // Suspicious IPs page
   if (summary.suspiciousIps.length > 0) {
     pdf.addPage();
