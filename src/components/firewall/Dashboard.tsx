@@ -482,6 +482,157 @@ export function Dashboard({ filename, summary, fileHash, fileSize, onReset }: Pr
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Hash verification dialog */}
+      <Dialog
+        open={verifyOpen}
+        onOpenChange={(open) => {
+          setVerifyOpen(open);
+          if (!open) resetVerify();
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-mono flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-primary" />
+              Verificar SHA-256
+            </DialogTitle>
+            <DialogDescription>
+              Cole o hash impresso no PDF ou recarregue o arquivo de log para conferir
+              se é exatamente o mesmo conteúdo, byte a byte.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-5 py-2">
+            {/* Current session hash */}
+            <div className="space-y-2">
+              <Label className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Hash da análise atual ({filename})
+              </Label>
+              <div className="font-mono text-[10px] break-all bg-background/40 border border-border rounded-md px-3 py-2 text-primary">
+                {fileHash ?? "—"}
+              </div>
+            </div>
+
+            {/* Pasted hash from PDF */}
+            <div className="space-y-2">
+              <Label className="font-mono text-xs uppercase tracking-wider">
+                Hash do PDF (cole abaixo)
+              </Label>
+              <Textarea
+                value={pdfHashInput}
+                onChange={(e) => setPdfHashInput(e.target.value)}
+                placeholder="ex.: a3f5...c9b2 (64 caracteres hexadecimais)"
+                className="font-mono text-xs min-h-[72px]"
+              />
+              <p className="font-mono text-[10px] text-muted-foreground">
+                {expectedHash.length}/64 caracteres hex
+                {!isValidHash && expectedHash.length > 0 && (
+                  <span className="text-risk-medium"> · hash incompleto</span>
+                )}
+              </p>
+            </div>
+
+            {/* Optional: re-hash an external file */}
+            <div className="space-y-2">
+              <Label className="font-mono text-xs uppercase tracking-wider">
+                Ou recalcular a partir de um arquivo
+              </Label>
+              <input
+                ref={verifyFileRef}
+                type="file"
+                className="hidden"
+                onChange={(e) => handleVerifyFile(e.target.files?.[0])}
+              />
+              <button
+                onClick={() => verifyFileRef.current?.click()}
+                disabled={hashing}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md border border-dashed border-border hover:border-primary/60 hover:bg-primary/10 disabled:opacity-60 font-mono text-xs transition-colors"
+              >
+                {hashing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <UploadCloud className="h-3.5 w-3.5" />
+                )}
+                {hashing ? "Calculando…" : externalName ? `Trocar (${externalName})` : "Selecionar arquivo"}
+              </button>
+              {externalHash && (
+                <div className="font-mono text-[10px] break-all bg-background/40 border border-border rounded-md px-3 py-2 text-foreground/80">
+                  <span className="text-muted-foreground">Hash recalculado: </span>
+                  {externalHash}
+                </div>
+              )}
+            </div>
+
+            {/* Verdict */}
+            {isValidHash && compareTarget && (
+              <div
+                className={cn(
+                  "rounded-lg border-2 p-4 flex items-start gap-3",
+                  matches
+                    ? "border-risk-low/60 bg-risk-low/10"
+                    : "border-risk-high/60 bg-risk-high/10",
+                )}
+              >
+                <div
+                  className={cn(
+                    "h-8 w-8 rounded-full flex items-center justify-center shrink-0",
+                    matches ? "bg-risk-low/20" : "bg-risk-high/20",
+                  )}
+                >
+                  {matches ? (
+                    <Check className="h-5 w-5 text-risk-low" />
+                  ) : (
+                    <X className="h-5 w-5 text-risk-high" />
+                  )}
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <div
+                    className={cn(
+                      "font-mono text-sm font-bold uppercase tracking-wider",
+                      matches ? "text-risk-low" : "text-risk-high",
+                    )}
+                  >
+                    {matches ? "Hashes idênticos" : "Hashes divergentes"}
+                  </div>
+                  <p className="font-mono text-[10px] text-muted-foreground">
+                    {matches
+                      ? `O arquivo ${externalName ? `"${externalName}"` : "atual"} confere byte a byte com o relatório.`
+                      : "Os hashes não coincidem — o conteúdo do arquivo difere do que gerou o PDF."}
+                  </p>
+                  {!matches && (
+                    <div className="font-mono text-[9px] mt-2 space-y-0.5 break-all">
+                      <div>
+                        <span className="text-muted-foreground">PDF:    </span>
+                        <span className="text-risk-high">{expectedHash}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Atual:  </span>
+                        <span className="text-primary">{compareTarget}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-2">
+            <button
+              onClick={resetVerify}
+              className="px-3 py-2 rounded-md border border-border hover:border-primary/60 hover:bg-primary/10 font-mono text-[10px] uppercase tracking-wider transition-colors"
+            >
+              Limpar
+            </button>
+            <button
+              onClick={() => setVerifyOpen(false)}
+              className="px-4 py-2 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 font-mono text-xs uppercase tracking-wider transition-colors"
+            >
+              Fechar
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
