@@ -13,11 +13,14 @@ import {
   Cell,
   Legend,
 } from "recharts";
-import { Activity, Ban, Globe2, ShieldAlert, AlertTriangle, Network } from "lucide-react";
+import { Activity, Ban, Globe2, ShieldAlert, AlertTriangle, Network, FileDown, Loader2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
 import type { AnalysisSummary } from "@/lib/log-parser";
 import { RiskBadge } from "./RiskBadge";
 import { StatCard } from "./StatCard";
 import { cn } from "@/lib/utils";
+import { exportAnalysisPdf } from "@/lib/pdf-export";
 
 interface Props {
   filename: string;
@@ -42,6 +45,21 @@ const FORMAT_LABEL: Record<string, string> = {
 
 export function Dashboard({ filename, summary, onReset }: Props) {
   const denyRate = summary.total > 0 ? Math.round((summary.denied / summary.total) * 100) : 0;
+  const chartsRef = useRef<HTMLDivElement>(null);
+  const [exporting, setExporting] = useState(false);
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      await exportAnalysisPdf({ filename, summary, chartsEl: chartsRef.current });
+      toast.success("Relatório PDF gerado.");
+    } catch (e) {
+      console.error(e);
+      toast.error("Falha ao gerar PDF.");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div className="space-y-8">
@@ -56,12 +74,22 @@ export function Dashboard({ filename, summary, onReset }: Props) {
             Formato detectado: <span className="text-primary">{FORMAT_LABEL[summary.format]}</span>
           </div>
         </div>
-        <button
-          onClick={onReset}
-          className="self-start px-4 py-2 rounded-md border border-border hover:border-primary/60 hover:bg-primary/10 font-mono text-xs uppercase tracking-wider transition-colors"
-        >
-          Nova análise
-        </button>
+        <div className="flex flex-wrap gap-2 self-start">
+          <button
+            onClick={handleExport}
+            disabled={exporting}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed font-mono text-xs uppercase tracking-wider transition-colors"
+          >
+            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+            {exporting ? "Gerando…" : "Exportar PDF"}
+          </button>
+          <button
+            onClick={onReset}
+            className="px-4 py-2 rounded-md border border-border hover:border-primary/60 hover:bg-primary/10 font-mono text-xs uppercase tracking-wider transition-colors"
+          >
+            Nova análise
+          </button>
+        </div>
       </div>
 
       {/* Risk + key metrics */}
@@ -78,7 +106,7 @@ export function Dashboard({ filename, summary, onReset }: Props) {
       </div>
 
       {/* Charts */}
-      <div className="grid lg:grid-cols-3 gap-4">
+      <div ref={chartsRef} className="grid lg:grid-cols-3 gap-4 bg-background">
         <div className="lg:col-span-2 rounded-xl border border-border bg-surface/60 p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-mono text-sm font-semibold">Linha do tempo (últimas 24 janelas)</h3>
