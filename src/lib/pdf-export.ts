@@ -64,8 +64,10 @@ export async function exportAnalysisPdf(opts: {
   summary: AnalysisSummary;
   chartsEl: HTMLElement | null;
   filters?: PdfExportFilters;
+  fileHash?: string | null;
+  fileSize?: number | null;
 }) {
-  const { filename, chartsEl } = opts;
+  const { filename, chartsEl, fileHash = null, fileSize = null } = opts;
   const f: PdfExportFilters = opts.filters ?? {
     minScore: 0,
     severities: ["low", "medium", "high"],
