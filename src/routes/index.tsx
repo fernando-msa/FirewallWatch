@@ -47,25 +47,27 @@ function Index() {
       setFilename(file.name);
 
       // Persist summary
-      const { error } = await supabase.from("log_analyses").insert({
-        session_id: getSessionId(),
-        filename: file.name,
-        format: result.format,
-        total_events: result.total,
-        denied_count: result.denied,
-        accepted_count: result.accepted,
-        unique_ips: result.uniqueIps,
-        suspicious_ips: result.suspiciousIps.length,
-        risk_level: result.riskLevel,
-        risk_score: result.riskScore,
-        summary: {
-          patterns: result.patterns,
-          topPorts: result.topPorts,
-          topActions: result.topActions,
-          timeline: result.timeline,
-          suspiciousIps: result.suspiciousIps,
+      const { error } = await supabase.from("log_analyses").insert([
+        {
+          session_id: getSessionId(),
+          filename: file.name,
+          format: result.format,
+          total_events: result.total,
+          denied_count: result.denied,
+          accepted_count: result.accepted,
+          unique_ips: result.uniqueIps,
+          suspicious_ips: result.suspiciousIps.length,
+          risk_level: result.riskLevel,
+          risk_score: result.riskScore,
+          summary: {
+            patterns: result.patterns,
+            topPorts: result.topPorts,
+            topActions: result.topActions,
+            timeline: result.timeline,
+            suspiciousIps: result.suspiciousIps,
+          },
         },
-      });
+      ]);
       if (error) console.error(error);
       setHistoryKey((k) => k + 1);
       toast.success(`Análise concluída — risco ${result.riskLevel.toUpperCase()}`);
