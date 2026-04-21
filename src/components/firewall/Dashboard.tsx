@@ -13,14 +13,25 @@ import {
   Cell,
   Legend,
 } from "recharts";
-import { Activity, Ban, Globe2, ShieldAlert, AlertTriangle, Network, FileDown, Loader2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { Activity, Ban, Globe2, ShieldAlert, AlertTriangle, Network, FileDown, Loader2, SlidersHorizontal } from "lucide-react";
+import { useRef, useState, useMemo } from "react";
 import { toast } from "sonner";
 import type { AnalysisSummary } from "@/lib/log-parser";
 import { RiskBadge } from "./RiskBadge";
 import { StatCard } from "./StatCard";
 import { cn } from "@/lib/utils";
-import { exportAnalysisPdf } from "@/lib/pdf-export";
+import { exportAnalysisPdf, type PdfExportFilters } from "@/lib/pdf-export";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Slider } from "@/components/ui/slider";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 
 interface Props {
   filename: string;
@@ -47,11 +58,31 @@ export function Dashboard({ filename, summary, onReset }: Props) {
   const denyRate = summary.total > 0 ? Math.round((summary.denied / summary.total) * 100) : 0;
   const chartsRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [minScore, setMinScore] = useState(0);
+  const [sevHigh, setSevHigh] = useState(true);
+  const [sevMedium, setSevMedium] = useState(true);
+  const [sevLow, setSevLow] = useState(true);
+  const [includeCharts, setIncludeCharts] = useState(true);
+  const [includeEvidence, setIncludeEvidence] = useState(true);
 
-  const handleExport = async () => {
+  const filteredCount = useMemo(
+    () => summary.suspiciousIps.filter((s) => s.score >= minScore).length,
+    [summary.suspiciousIps, minScore],
+  );
+  const filteredPatterns = useMemo(() => {
+    const sev: Array<"low" | "medium" | "high"> = [];
+    if (sevHigh) sev.push("high");
+    if (sevMedium) sev.push("medium");
+    if (sevLow) sev.push("low");
+    return summary.patterns.filter((p) => sev.includes(p.severity)).length;
+  }, [summary.patterns, sevHigh, sevMedium, sevLow]);
+
+  const handleExport = async (filters?: PdfExportFilters) => {
     setExporting(true);
+    setFilterOpen(false);
     try {
-      await exportAnalysisPdf({ filename, summary, chartsEl: chartsRef.current });
+      await exportAnalysisPdf({ filename, summary, chartsEl: chartsRef.current, filters });
       toast.success("Relatório PDF gerado.");
     } catch (e) {
       console.error(e);
@@ -59,6 +90,14 @@ export function Dashboard({ filename, summary, onReset }: Props) {
     } finally {
       setExporting(false);
     }
+  };
+
+  const handleFilteredExport = () => {
+    const severities: Array<"low" | "medium" | "high"> = [];
+    if (sevHigh) severities.push("high");
+    if (sevMedium) severities.push("medium");
+    if (sevLow) severities.push("low");
+    handleExport({ minScore, severities, includeCharts, includeEvidence });
   };
 
   return (
