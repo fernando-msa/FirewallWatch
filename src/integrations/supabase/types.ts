@@ -14,7 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      log_analyses: {
+        Row: {
+          accepted_count: number
+          created_at: string
+          denied_count: number
+          filename: string
+          format: string
+          id: string
+          risk_level: string
+          risk_score: number
+          session_id: string
+          summary: Json
+          suspicious_ips: number
+          total_events: number
+          unique_ips: number
+        }
+        Insert: {
+          accepted_count?: number
+          created_at?: string
+          denied_count?: number
+          filename: string
+          format: string
+          id?: string
+          risk_level?: string
+          risk_score?: number
+          session_id: string
+          summary?: Json
+          suspicious_ips?: number
+          total_events?: number
+          unique_ips?: number
+        }
+        Update: {
+          accepted_count?: number
+          created_at?: string
+          denied_count?: number
+          filename?: string
+          format?: string
+          id?: string
+          risk_level?: string
+          risk_score?: number
+          session_id?: string
+          summary?: Json
+          suspicious_ips?: number
+          total_events?: number
+          unique_ips?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
