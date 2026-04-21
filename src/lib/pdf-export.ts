@@ -227,9 +227,9 @@ export async function exportAnalysisPdf(opts: {
   }
 
   // Evidence appendix — raw log excerpts per pattern
-  const patternsWithSamples = summary.patterns.filter(
-    (p) => p.rawSamples && p.rawSamples.length > 0,
-  );
+  const patternsWithSamples = f.includeEvidence
+    ? summary.patterns.filter((p) => p.rawSamples && p.rawSamples.length > 0)
+    : [];
   if (patternsWithSamples.length > 0) {
     pdf.addPage();
     setFill(pdf, COLORS.bg);
