@@ -312,6 +312,112 @@ export function Dashboard({ filename, summary, onReset }: Props) {
           </div>
         </div>
       )}
+
+      {/* Export filters dialog */}
+      <Dialog open={filterOpen} onOpenChange={setFilterOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-mono">Filtros do relatório</DialogTitle>
+            <DialogDescription>
+              Refine o conteúdo do PDF antes da exportação.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-6 py-2">
+            {/* Min score */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <Label className="font-mono text-xs uppercase tracking-wider">
+                  Score mínimo dos IPs
+                </Label>
+                <span className="font-mono text-sm font-bold text-primary tabular-nums">
+                  {minScore}
+                </span>
+              </div>
+              <Slider
+                value={[minScore]}
+                min={0}
+                max={100}
+                step={5}
+                onValueChange={(v) => setMinScore(v[0])}
+              />
+              <p className="font-mono text-[10px] text-muted-foreground">
+                {filteredCount} de {summary.suspiciousIps.length} IP(s) serão incluídos
+              </p>
+            </div>
+
+            {/* Severities */}
+            <div className="space-y-3">
+              <Label className="font-mono text-xs uppercase tracking-wider">
+                Severidade dos padrões
+              </Label>
+              <div className="space-y-2">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Checkbox checked={sevHigh} onCheckedChange={(v) => setSevHigh(!!v)} />
+                  <span className="font-mono text-xs">
+                    <span className="text-risk-high font-bold">Alto</span> — apenas crítico
+                  </span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Checkbox checked={sevMedium} onCheckedChange={(v) => setSevMedium(!!v)} />
+                  <span className="font-mono text-xs">
+                    <span className="text-risk-medium font-bold">Médio</span>
+                  </span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Checkbox checked={sevLow} onCheckedChange={(v) => setSevLow(!!v)} />
+                  <span className="font-mono text-xs">
+                    <span className="text-risk-low font-bold">Baixo</span>
+                  </span>
+                </label>
+              </div>
+              <p className="font-mono text-[10px] text-muted-foreground">
+                {filteredPatterns} de {summary.patterns.length} padrão(ões) serão incluídos
+              </p>
+            </div>
+
+            {/* Sections */}
+            <div className="space-y-3">
+              <Label className="font-mono text-xs uppercase tracking-wider">Seções</Label>
+              <div className="space-y-2">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Checkbox checked={includeCharts} onCheckedChange={(v) => setIncludeCharts(!!v)} />
+                  <span className="font-mono text-xs">Incluir gráficos</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Checkbox
+                    checked={includeEvidence}
+                    onCheckedChange={(v) => setIncludeEvidence(!!v)}
+                  />
+                  <span className="font-mono text-xs">Incluir anexo de evidências</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-2">
+            <button
+              onClick={() => {
+                setMinScore(60);
+                setSevHigh(true);
+                setSevMedium(false);
+                setSevLow(false);
+              }}
+              className="px-3 py-2 rounded-md border border-border hover:border-primary/60 hover:bg-primary/10 font-mono text-[10px] uppercase tracking-wider transition-colors"
+            >
+              Apenas alto risco
+            </button>
+            <button
+              onClick={handleFilteredExport}
+              disabled={exporting || (filteredCount === 0 && filteredPatterns === 0)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed font-mono text-xs uppercase tracking-wider transition-colors"
+            >
+              {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+              Exportar filtrado
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
