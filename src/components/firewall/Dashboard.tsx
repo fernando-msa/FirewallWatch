@@ -115,12 +115,21 @@ export function Dashboard({ filename, summary, onReset }: Props) {
         </div>
         <div className="flex flex-wrap gap-2 self-start">
           <button
-            onClick={handleExport}
+            onClick={() => handleExport()}
             disabled={exporting}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed font-mono text-xs uppercase tracking-wider transition-colors"
           >
             {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
             {exporting ? "Gerando…" : "Exportar PDF"}
+          </button>
+          <button
+            onClick={() => setFilterOpen(true)}
+            disabled={exporting}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-border hover:border-primary/60 hover:bg-primary/10 disabled:opacity-60 font-mono text-xs uppercase tracking-wider transition-colors"
+            title="Exportar PDF com filtros"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filtros
           </button>
           <button
             onClick={onReset}
