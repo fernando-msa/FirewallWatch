@@ -518,35 +518,51 @@ export async function exportAnalysisPdf(opts: {
   setFill(pdf, COLORS.surface);
   setDraw(pdf, COLORS.border);
   pdf.setLineWidth(0.5);
-  pdf.roundedRect(M, metaY, W - M * 2, 92, 6, 6, "FD");
-
-  const metaItems: Array<[string, string]> = [
-    ["Versão do parser", `v${PARSER_VERSION}`],
-    ["Formato detectado", FORMAT_LABEL[summary.format] ?? summary.format],
-    ["Arquivo analisado", filename],
-    ["Eventos processados", summary.total.toLocaleString("pt-BR")],
-    ["Score de risco", `${summary.riskScore}/100 (${RISK_LABEL[summary.riskLevel] ?? summary.riskLevel})`],
-    ["Filtros aplicados", filterParts.length > 0 ? filterParts.join(" · ") : "nenhum"],
-    ["Gerado em", new Date().toLocaleString("pt-BR")],
+  const sizeKb = fileSize != null ? `${(fileSize / 1024).toFixed(1)} KB` : "—";
+  const metaItems: Array<{ k: string; v: string; mono?: boolean }> = [
+    { k: "Versão do parser", v: `v${PARSER_VERSION}` },
+    { k: "Formato detectado", v: FORMAT_LABEL[summary.format] ?? summary.format },
+    { k: "Arquivo analisado", v: `${filename}  ·  ${sizeKb}` },
+    { k: "SHA-256 do arquivo", v: fileHash ?? "indisponível (carregue um arquivo nesta sessão)", mono: true },
+    { k: "Eventos processados", v: summary.total.toLocaleString("pt-BR") },
+    { k: "Score de risco", v: `${summary.riskScore}/100 (${RISK_LABEL[summary.riskLevel] ?? summary.riskLevel})` },
+    { k: "Filtros aplicados", v: filterParts.length > 0 ? filterParts.join(" · ") : "nenhum" },
+    { k: "Gerado em", v: new Date().toLocaleString("pt-BR") },
   ];
+
+  // Dynamic box height (hash item gets an extra line for the value)
+  const lineH = 11;
+  const boxH = 12 + metaItems.reduce((acc, it) => acc + (it.mono ? lineH * 2 : lineH), 0) + 6;
+  pdf.roundedRect(M, metaY, W - M * 2, boxH, 6, 6, "FD");
 
   let mY = metaY + 16;
   const colLabelX = M + 14;
   const colValueX = M + 150;
   pdf.setFontSize(8);
-  metaItems.forEach(([k, v]) => {
+  metaItems.forEach((it) => {
     setText(pdf, COLORS.muted);
     pdf.setFont("helvetica", "bold");
-    pdf.text(k.toUpperCase(), colLabelX, mY);
-    setText(pdf, COLORS.text);
-    pdf.setFont("helvetica", "normal");
-    const valLines = pdf.splitTextToSize(v, W - colValueX - M - 14);
-    pdf.text(valLines.slice(0, 1), colValueX, mY);
-    mY += 11;
+    pdf.text(it.k.toUpperCase(), colLabelX, mY);
+    if (it.mono) {
+      // Render the value on its own line in monospace so the full hash fits.
+      setText(pdf, COLORS.ember);
+      pdf.setFont("courier", "normal");
+      pdf.setFontSize(8);
+      pdf.text(it.v, colLabelX, mY + lineH);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(8);
+      mY += lineH * 2;
+    } else {
+      setText(pdf, COLORS.text);
+      pdf.setFont("helvetica", "normal");
+      const valLines = pdf.splitTextToSize(it.v, W - colValueX - M - 14);
+      pdf.text(valLines.slice(0, 1), colValueX, mY);
+      mY += lineH;
+    }
   });
 
   // Rules table
-  let ry = metaY + 92 + 24;
+  let ry = metaY + boxH + 24;
   setText(pdf, COLORS.text);
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(12);
