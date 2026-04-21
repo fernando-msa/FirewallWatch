@@ -1,0 +1,298 @@
+import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
+import type { AnalysisSummary } from "./log-parser";
+
+const FORMAT_LABEL: Record<string, string> = {
+  iptables: "iptables / pfSense",
+  cisco_asa: "Cisco ASA",
+  fortinet: "Fortinet / FortiGate",
+  generic: "Genérico CSV/TXT",
+};
+
+const RISK_LABEL: Record<string, string> = {
+  low: "BAIXO",
+  medium: "MÉDIO",
+  high: "ALTO",
+};
+
+// Charcoal & Ember palette translated to RGB for jsPDF
+const COLORS = {
+  bg: [22, 22, 22] as const,
+  surface: [38, 38, 38] as const,
+  border: [64, 64, 64] as const,
+  text: [240, 235, 228] as const,
+  muted: [163, 158, 150] as const,
+  ember: [232, 93, 58] as const,
+  riskHigh: [232, 73, 58] as const,
+  riskMedium: [232, 168, 58] as const,
+  riskLow: [120, 200, 130] as const,
+};
+
+function setFill(pdf: jsPDF, c: readonly [number, number, number]) {
+  pdf.setFillColor(c[0], c[1], c[2]);
+}
+function setText(pdf: jsPDF, c: readonly [number, number, number]) {
+  pdf.setTextColor(c[0], c[1], c[2]);
+}
+function setDraw(pdf: jsPDF, c: readonly [number, number, number]) {
+  pdf.setDrawColor(c[0], c[1], c[2]);
+}
+
+function riskColor(level: string) {
+  if (level === "high") return COLORS.riskHigh;
+  if (level === "medium") return COLORS.riskMedium;
+  return COLORS.riskLow;
+}
+
+export async function exportAnalysisPdf(opts: {
+  filename: string;
+  summary: AnalysisSummary;
+  chartsEl: HTMLElement | null;
+}) {
+  const { filename, summary, chartsEl } = opts;
+  const pdf = new jsPDF({ unit: "pt", format: "a4" });
+  const W = pdf.internal.pageSize.getWidth();
+  const H = pdf.internal.pageSize.getHeight();
+  const M = 40;
+
+  // Background
+  setFill(pdf, COLORS.bg);
+  pdf.rect(0, 0, W, H, "F");
+
+  // Header band
+  setFill(pdf, COLORS.ember);
+  pdf.rect(0, 0, W, 6, "F");
+
+  // Title
+  setText(pdf, COLORS.text);
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(20);
+  pdf.text("FireWatch · Relatório de Análise", M, 50);
+
+  setText(pdf, COLORS.muted);
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(9);
+  pdf.text(`Arquivo: ${filename}`, M, 68);
+  pdf.text(
+    `Formato: ${FORMAT_LABEL[summary.format] ?? summary.format}   ·   Gerado em ${new Date().toLocaleString("pt-BR")}`,
+    M,
+    82,
+  );
+
+  // Risk badge
+  const rc = riskColor(summary.riskLevel);
+  setFill(pdf, rc);
+  pdf.roundedRect(W - M - 160, 38, 160, 56, 8, 8, "F");
+  setText(pdf, [20, 20, 20]);
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(10);
+  pdf.text("NÍVEL DE RISCO", W - M - 150, 56);
+  pdf.setFontSize(22);
+  pdf.text(RISK_LABEL[summary.riskLevel] ?? summary.riskLevel.toUpperCase(), W - M - 150, 80);
+  pdf.setFontSize(10);
+  pdf.text(`Score: ${summary.riskScore}/100`, W - M - 60, 80);
+
+  // Stat cards
+  const cardsY = 110;
+  const cardW = (W - M * 2 - 18) / 4;
+  const stats = [
+    { label: "Total de eventos", value: summary.total.toLocaleString("pt-BR") },
+    { label: "Acessos negados", value: summary.denied.toLocaleString("pt-BR") },
+    { label: "IPs únicos", value: summary.uniqueIps.toLocaleString("pt-BR") },
+    { label: "IPs suspeitos", value: String(summary.suspiciousIps.length) },
+  ];
+  stats.forEach((s, i) => {
+    const x = M + i * (cardW + 6);
+    setFill(pdf, COLORS.surface);
+    setDraw(pdf, COLORS.border);
+    pdf.roundedRect(x, cardsY, cardW, 60, 6, 6, "FD");
+    setText(pdf, COLORS.muted);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+    pdf.text(s.label.toUpperCase(), x + 10, cardsY + 18);
+    setText(pdf, COLORS.text);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(18);
+    pdf.text(s.value, x + 10, cardsY + 44);
+  });
+
+  let y = cardsY + 80;
+
+  // Charts snapshot
+  if (chartsEl) {
+    try {
+      const canvas = await html2canvas(chartsEl, {
+        backgroundColor: "#161616",
+        scale: 2,
+        logging: false,
+        useCORS: true,
+      });
+      const imgData = canvas.toDataURL("image/png");
+      const imgW = W - M * 2;
+      const imgH = (canvas.height * imgW) / canvas.width;
+      const maxH = H - y - M;
+      const finalH = Math.min(imgH, maxH);
+      const finalW = (canvas.width * finalH) / canvas.height;
+      const xCenter = M + (imgW - finalW) / 2;
+
+      setText(pdf, COLORS.text);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(12);
+      pdf.text("Visualizações", M, y);
+      y += 12;
+      pdf.addImage(imgData, "PNG", xCenter, y, finalW, finalH);
+    } catch (e) {
+      console.error("chart capture failed", e);
+    }
+  }
+
+  // Patterns page
+  if (summary.patterns.length > 0) {
+    pdf.addPage();
+    setFill(pdf, COLORS.bg);
+    pdf.rect(0, 0, W, H, "F");
+    setFill(pdf, COLORS.ember);
+    pdf.rect(0, 0, W, 6, "F");
+
+    setText(pdf, COLORS.text);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(16);
+    pdf.text("Padrões de ataque detectados", M, 50);
+
+    let py = 80;
+    for (const p of summary.patterns) {
+      if (py > H - 120) {
+        pdf.addPage();
+        setFill(pdf, COLORS.bg);
+        pdf.rect(0, 0, W, H, "F");
+        py = 50;
+      }
+      const sc = riskColor(p.severity);
+      setFill(pdf, COLORS.surface);
+      setDraw(pdf, sc);
+      pdf.setLineWidth(1);
+      const boxH = 40 + Math.min(p.evidence.length, 4) * 12;
+      pdf.roundedRect(M, py, W - M * 2, boxH, 6, 6, "FD");
+
+      setText(pdf, COLORS.text);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(12);
+      pdf.text(p.type, M + 12, py + 18);
+
+      setFill(pdf, sc);
+      const sevLabel = (RISK_LABEL[p.severity] ?? p.severity).toUpperCase();
+      const sw = pdf.getTextWidth(sevLabel) + 16;
+      pdf.roundedRect(W - M - sw - 12, py + 8, sw, 14, 3, 3, "F");
+      setText(pdf, [20, 20, 20]);
+      pdf.setFontSize(8);
+      pdf.text(sevLabel, W - M - sw - 4, py + 18);
+
+      setText(pdf, COLORS.muted);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(9);
+      const descLines = pdf.splitTextToSize(p.description, W - M * 2 - 24);
+      pdf.text(descLines.slice(0, 2), M + 12, py + 32);
+
+      setText(pdf, COLORS.text);
+      pdf.setFontSize(8);
+      p.evidence.slice(0, 4).forEach((e, idx) => {
+        const line = pdf.splitTextToSize(`→ ${e}`, W - M * 2 - 24)[0];
+        pdf.text(line, M + 16, py + 48 + idx * 12);
+      });
+
+      py += boxH + 10;
+    }
+  }
+
+  // Suspicious IPs page
+  if (summary.suspiciousIps.length > 0) {
+    pdf.addPage();
+    setFill(pdf, COLORS.bg);
+    pdf.rect(0, 0, W, H, "F");
+    setFill(pdf, COLORS.ember);
+    pdf.rect(0, 0, W, 6, "F");
+
+    setText(pdf, COLORS.text);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(16);
+    pdf.text("IPs suspeitos", M, 50);
+    setText(pdf, COLORS.muted);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(9);
+    pdf.text(`${summary.suspiciousIps.length} encontrados`, M, 66);
+
+    // Table header
+    let ty = 90;
+    const cols = [
+      { label: "IP", x: M, w: 110 },
+      { label: "Eventos", x: M + 110, w: 60 },
+      { label: "Negados", x: M + 170, w: 60 },
+      { label: "Portas", x: M + 230, w: 50 },
+      { label: "Score", x: M + 280, w: 50 },
+      { label: "Motivos", x: M + 330, w: W - M * 2 - 330 },
+    ];
+    setFill(pdf, COLORS.surface);
+    pdf.rect(M, ty - 14, W - M * 2, 18, "F");
+    setText(pdf, COLORS.muted);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(8);
+    cols.forEach((c) => pdf.text(c.label.toUpperCase(), c.x + 4, ty - 2));
+    ty += 8;
+
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(9);
+    for (const s of summary.suspiciousIps) {
+      if (ty > H - 40) {
+        pdf.addPage();
+        setFill(pdf, COLORS.bg);
+        pdf.rect(0, 0, W, H, "F");
+        ty = 50;
+      }
+      setDraw(pdf, COLORS.border);
+      pdf.setLineWidth(0.3);
+      pdf.line(M, ty + 12, W - M, ty + 12);
+
+      setText(pdf, COLORS.ember);
+      pdf.setFont("helvetica", "bold");
+      pdf.text(s.ip, cols[0].x + 4, ty + 6);
+
+      setText(pdf, COLORS.text);
+      pdf.setFont("helvetica", "normal");
+      pdf.text(String(s.total), cols[1].x + 4, ty + 6);
+
+      setText(pdf, COLORS.riskHigh);
+      pdf.text(String(s.denied), cols[2].x + 4, ty + 6);
+
+      setText(pdf, COLORS.text);
+      pdf.text(String(s.uniquePorts), cols[3].x + 4, ty + 6);
+
+      const rc2 = s.score >= 60 ? COLORS.riskHigh : s.score >= 30 ? COLORS.riskMedium : COLORS.riskLow;
+      setText(pdf, rc2);
+      pdf.setFont("helvetica", "bold");
+      pdf.text(String(s.score), cols[4].x + 4, ty + 6);
+
+      setText(pdf, COLORS.muted);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(8);
+      const reasons = pdf.splitTextToSize(s.reasons.join(" · "), cols[5].w - 4)[0] ?? "";
+      pdf.text(reasons, cols[5].x + 4, ty + 6);
+      pdf.setFontSize(9);
+
+      ty += 18;
+    }
+  }
+
+  // Footer on every page
+  const pageCount = pdf.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    pdf.setPage(i);
+    setText(pdf, COLORS.muted);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+    pdf.text("FireWatch · Charcoal & Ember Edition", M, H - 18);
+    pdf.text(`Página ${i} / ${pageCount}`, W - M - 60, H - 18);
+  }
+
+  const safeName = filename.replace(/[^a-z0-9._-]+/gi, "_");
+  pdf.save(`firewatch_${safeName}_${Date.now()}.pdf`);
+}
