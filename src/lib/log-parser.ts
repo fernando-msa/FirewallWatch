@@ -111,6 +111,7 @@ function parseLine(line: string, fmt: LogFormat): LogEvent | null {
   if (!src && line.includes(",")) {
     const parts = line.split(",").map((p) => p.trim());
     for (const p of parts) {
+      if (!p) continue;
       if (!src && /^(\d{1,3}\.){3}\d{1,3}$/.test(p)) { src = p; continue; }
       if (src && !dst && /^(\d{1,3}\.){3}\d{1,3}$/.test(p)) { dst = p; continue; }
       if (!port && /^\d{1,5}$/.test(p)) { const n = Number(p); if (n > 0 && n <= 65535) port = n; }
