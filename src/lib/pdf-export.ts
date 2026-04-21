@@ -44,12 +44,34 @@ function riskColor(level: string) {
   return COLORS.riskLow;
 }
 
+export interface PdfExportFilters {
+  minScore: number;
+  severities: Array<"low" | "medium" | "high">;
+  includeCharts: boolean;
+  includeEvidence: boolean;
+}
+
 export async function exportAnalysisPdf(opts: {
   filename: string;
   summary: AnalysisSummary;
   chartsEl: HTMLElement | null;
+  filters?: PdfExportFilters;
 }) {
-  const { filename, summary, chartsEl } = opts;
+  const { filename, chartsEl } = opts;
+  const f: PdfExportFilters = opts.filters ?? {
+    minScore: 0,
+    severities: ["low", "medium", "high"],
+    includeCharts: true,
+    includeEvidence: true,
+  };
+
+  // Apply filters to a shallow copy of the summary
+  const summary: AnalysisSummary = {
+    ...opts.summary,
+    suspiciousIps: opts.summary.suspiciousIps.filter((s) => s.score >= f.minScore),
+    patterns: opts.summary.patterns.filter((p) => f.severities.includes(p.severity)),
+  };
+
   const pdf = new jsPDF({ unit: "pt", format: "a4" });
   const W = pdf.internal.pageSize.getWidth();
   const H = pdf.internal.pageSize.getHeight();
