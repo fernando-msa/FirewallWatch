@@ -1,12 +1,20 @@
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import type { AnalysisSummary } from "./log-parser";
+import { PARSER_VERSION, PARSER_RULES } from "./log-parser";
 
 const FORMAT_LABEL: Record<string, string> = {
   iptables: "iptables / pfSense",
   cisco_asa: "Cisco ASA",
   fortinet: "Fortinet / FortiGate",
   generic: "Genérico CSV/TXT",
+};
+
+const CATEGORY_LABEL: Record<string, string> = {
+  format: "FORMATO",
+  detection: "DETECÇÃO",
+  scoring: "SCORE",
+  pattern: "PADRÃO",
 };
 
 const RISK_LABEL: Record<string, string> = {
