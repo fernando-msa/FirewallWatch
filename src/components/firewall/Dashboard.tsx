@@ -106,7 +106,7 @@ export function Dashboard({ filename, summary, onReset }: Props) {
       </div>
 
       {/* Charts */}
-      <div className="grid lg:grid-cols-3 gap-4">
+      <div ref={chartsRef} className="grid lg:grid-cols-3 gap-4 bg-background">
         <div className="lg:col-span-2 rounded-xl border border-border bg-surface/60 p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-mono text-sm font-semibold">Linha do tempo (últimas 24 janelas)</h3>
