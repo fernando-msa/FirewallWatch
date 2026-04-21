@@ -141,7 +141,7 @@ export async function exportAnalysisPdf(opts: {
   let y = cardsY + 80;
 
   // Charts snapshot
-  if (chartsEl) {
+  if (chartsEl && f.includeCharts) {
     try {
       const canvas = await html2canvas(chartsEl, {
         backgroundColor: "#161616",
