@@ -247,12 +247,6 @@ export async function exportAnalysisPdf(opts: {
       pdf.text(`${samples.length} amostra(s)`, W - M - 80, ay + 2);
       ay += 16;
 
-      // Code block background
-      setFont: {
-        pdf.setFont("courier", "normal");
-        pdf.setFontSize(8);
-      }
-
       for (let i = 0; i < samples.length; i++) {
         const raw = samples[i];
         const lines = pdf.splitTextToSize(raw, W - M * 2 - 20);
