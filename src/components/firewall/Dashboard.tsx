@@ -13,8 +13,8 @@ import {
   Cell,
   Legend,
 } from "recharts";
-import { Activity, Ban, Globe2, ShieldAlert, AlertTriangle, Network, FileDown, Loader2, SlidersHorizontal } from "lucide-react";
-import { useRef, useState, useMemo } from "react";
+import { Activity, Ban, Globe2, ShieldAlert, AlertTriangle, Network, FileDown, Loader2, SlidersHorizontal, ShieldCheck, Check, X, UploadCloud } from "lucide-react";
+import { useRef, useState, useMemo, useCallback } from "react";
 import { toast } from "sonner";
 import type { AnalysisSummary } from "@/lib/log-parser";
 import { RiskBadge } from "./RiskBadge";
@@ -32,6 +32,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 interface Props {
   filename: string;
