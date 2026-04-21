@@ -26,6 +26,8 @@ function Index() {
   const [loading, setLoading] = useState(false);
   const [filename, setFilename] = useState<string | null>(null);
   const [summary, setSummary] = useState<AnalysisSummary | null>(null);
+  const [fileHash, setFileHash] = useState<string | null>(null);
+  const [fileSize, setFileSize] = useState<number | null>(null);
   const [historyKey, setHistoryKey] = useState(0);
 
   const handleFile = async (file: File) => {
@@ -35,7 +37,12 @@ function Index() {
     }
     setLoading(true);
     try {
-      const text = await file.text();
+      const buf = await file.arrayBuffer();
+      const hashBuf = await crypto.subtle.digest("SHA-256", buf);
+      const hashHex = Array.from(new Uint8Array(hashBuf))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+      const text = new TextDecoder("utf-8", { fatal: false }).decode(buf);
       const { events, format } = parseLogText(text);
       if (events.length === 0) {
         toast.error("Não foi possível extrair eventos do arquivo.");
@@ -45,6 +52,8 @@ function Index() {
       const result = analyzeEvents(events, format);
       setSummary(result);
       setFilename(file.name);
+      setFileHash(hashHex);
+      setFileSize(file.size);
 
       // Persist summary
       const { error } = await supabase.from("log_analyses").insert([
@@ -162,7 +171,9 @@ function Index() {
           <Dashboard
             filename={filename ?? "log.txt"}
             summary={summary}
-            onReset={() => { setSummary(null); setFilename(null); }}
+            fileHash={fileHash}
+            fileSize={fileSize}
+            onReset={() => { setSummary(null); setFilename(null); setFileHash(null); setFileSize(null); }}
           />
         )}
 
