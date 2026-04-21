@@ -36,6 +36,8 @@ import { Label } from "@/components/ui/label";
 interface Props {
   filename: string;
   summary: AnalysisSummary;
+  fileHash?: string | null;
+  fileSize?: number | null;
   onReset: () => void;
 }
 
@@ -54,7 +56,7 @@ const FORMAT_LABEL: Record<string, string> = {
   generic: "Genérico CSV/TXT",
 };
 
-export function Dashboard({ filename, summary, onReset }: Props) {
+export function Dashboard({ filename, summary, fileHash, fileSize, onReset }: Props) {
   const denyRate = summary.total > 0 ? Math.round((summary.denied / summary.total) * 100) : 0;
   const chartsRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
@@ -82,7 +84,14 @@ export function Dashboard({ filename, summary, onReset }: Props) {
     setExporting(true);
     setFilterOpen(false);
     try {
-      await exportAnalysisPdf({ filename, summary, chartsEl: chartsRef.current, filters });
+      await exportAnalysisPdf({
+        filename,
+        summary,
+        chartsEl: chartsRef.current,
+        filters,
+        fileHash: fileHash ?? null,
+        fileSize: fileSize ?? null,
+      });
       toast.success("Relatório PDF gerado.");
     } catch (e) {
       console.error(e);
