@@ -68,6 +68,51 @@ export function Dashboard({ filename, summary, fileHash, fileSize, onReset }: Pr
   const [sevLow, setSevLow] = useState(true);
   const [includeCharts, setIncludeCharts] = useState(true);
   const [includeEvidence, setIncludeEvidence] = useState(true);
+  // Hash verification
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [pdfHashInput, setPdfHashInput] = useState("");
+  const [externalHash, setExternalHash] = useState<string | null>(null);
+  const [externalName, setExternalName] = useState<string | null>(null);
+  const [hashing, setHashing] = useState(false);
+  const verifyFileRef = useRef<HTMLInputElement>(null);
+
+  const normalizeHash = (s: string) =>
+    s.replace(/^sha-?256[:\s]*/i, "").replace(/[^0-9a-f]/gi, "").toLowerCase();
+
+  const expectedHash = useMemo(() => normalizeHash(pdfHashInput), [pdfHashInput]);
+  const compareTarget = externalHash ?? fileHash ?? null;
+  const isValidHash = expectedHash.length === 64;
+  const matches =
+    isValidHash && compareTarget ? expectedHash === compareTarget.toLowerCase() : null;
+
+  const computeHash = useCallback(async (file: File) => {
+    const buf = await file.arrayBuffer();
+    const hashBuf = await crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }, []);
+
+  const handleVerifyFile = async (file: File | undefined) => {
+    if (!file) return;
+    setHashing(true);
+    try {
+      const h = await computeHash(file);
+      setExternalHash(h);
+      setExternalName(file.name);
+    } catch (e) {
+      console.error(e);
+      toast.error("Falha ao calcular hash do arquivo.");
+    } finally {
+      setHashing(false);
+    }
+  };
+
+  const resetVerify = () => {
+    setPdfHashInput("");
+    setExternalHash(null);
+    setExternalName(null);
+  };
 
   const filteredCount = useMemo(
     () => summary.suspiciousIps.filter((s) => s.score >= minScore).length,
@@ -140,6 +185,15 @@ export function Dashboard({ filename, summary, fileHash, fileSize, onReset }: Pr
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             Filtros
+          </button>
+          <button
+            onClick={() => setVerifyOpen(true)}
+            disabled={!fileHash}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-border hover:border-primary/60 hover:bg-primary/10 disabled:opacity-40 disabled:cursor-not-allowed font-mono text-xs uppercase tracking-wider transition-colors"
+            title={fileHash ? "Comparar SHA-256" : "Carregue um arquivo nesta sessão para verificar"}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Verificar hash
           </button>
           <button
             onClick={onReset}
