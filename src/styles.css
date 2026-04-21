@@ -147,5 +147,4 @@
 }
 @utility text-glow-ember {
   text-shadow: 0 0 24px color-mix(in oklab, var(--ember) 40%, transparent);
-  }
 }
