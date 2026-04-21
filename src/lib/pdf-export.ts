@@ -1,12 +1,20 @@
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import type { AnalysisSummary } from "./log-parser";
+import { PARSER_VERSION, PARSER_RULES } from "./log-parser";
 
 const FORMAT_LABEL: Record<string, string> = {
   iptables: "iptables / pfSense",
   cisco_asa: "Cisco ASA",
   fortinet: "Fortinet / FortiGate",
   generic: "Genérico CSV/TXT",
+};
+
+const CATEGORY_LABEL: Record<string, string> = {
+  format: "FORMATO",
+  detection: "DETECÇÃO",
+  scoring: "SCORE",
+  pattern: "PADRÃO",
 };
 
 const RISK_LABEL: Record<string, string> = {
@@ -472,6 +480,133 @@ export async function exportAnalysisPdf(opts: {
 
       ty += 18;
     }
+  }
+
+  // Audit page — parser version, format detected, rules applied
+  pdf.addPage();
+  setFill(pdf, COLORS.bg);
+  pdf.rect(0, 0, W, H, "F");
+  setFill(pdf, COLORS.ember);
+  pdf.rect(0, 0, W, 6, "F");
+
+  setText(pdf, COLORS.text);
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(16);
+  pdf.text("Auditoria · Parâmetros da análise", M, 50);
+  setText(pdf, COLORS.muted);
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(9);
+  pdf.text(
+    "Resumo dos parâmetros e regras aplicadas pelo parser nesta execução.",
+    M,
+    66,
+  );
+
+  // Meta block
+  const metaY = 84;
+  setFill(pdf, COLORS.surface);
+  setDraw(pdf, COLORS.border);
+  pdf.setLineWidth(0.5);
+  pdf.roundedRect(M, metaY, W - M * 2, 92, 6, 6, "FD");
+
+  const metaItems: Array<[string, string]> = [
+    ["Versão do parser", `v${PARSER_VERSION}`],
+    ["Formato detectado", FORMAT_LABEL[summary.format] ?? summary.format],
+    ["Arquivo analisado", filename],
+    ["Eventos processados", summary.total.toLocaleString("pt-BR")],
+    ["Score de risco", `${summary.riskScore}/100 (${RISK_LABEL[summary.riskLevel] ?? summary.riskLevel})`],
+    ["Filtros aplicados", filterParts.length > 0 ? filterParts.join(" · ") : "nenhum"],
+    ["Gerado em", new Date().toLocaleString("pt-BR")],
+  ];
+
+  let mY = metaY + 16;
+  const colLabelX = M + 14;
+  const colValueX = M + 150;
+  pdf.setFontSize(8);
+  metaItems.forEach(([k, v]) => {
+    setText(pdf, COLORS.muted);
+    pdf.setFont("helvetica", "bold");
+    pdf.text(k.toUpperCase(), colLabelX, mY);
+    setText(pdf, COLORS.text);
+    pdf.setFont("helvetica", "normal");
+    const valLines = pdf.splitTextToSize(v, W - colValueX - M - 14);
+    pdf.text(valLines.slice(0, 1), colValueX, mY);
+    mY += 11;
+  });
+
+  // Rules table
+  let ry = metaY + 92 + 24;
+  setText(pdf, COLORS.text);
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(12);
+  pdf.text(`Regras do parser (${PARSER_RULES.length})`, M, ry);
+  ry += 14;
+
+  for (const rule of PARSER_RULES) {
+    // Page break if needed
+    if (ry > H - 70) {
+      pdf.addPage();
+      setFill(pdf, COLORS.bg);
+      pdf.rect(0, 0, W, H, "F");
+      setFill(pdf, COLORS.ember);
+      pdf.rect(0, 0, W, 6, "F");
+      setText(pdf, COLORS.text);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(12);
+      pdf.text("Auditoria · Regras (continuação)", M, 50);
+      ry = 70;
+    }
+
+    // Estimate height: name + desc lines + threshold
+    const descLines = pdf.splitTextToSize(rule.description, W - M * 2 - 24);
+    const thrLines = pdf.splitTextToSize(`Limiar: ${rule.threshold}`, W - M * 2 - 24);
+    const blockH = 22 + descLines.length * 10 + thrLines.length * 10 + 8;
+
+    setFill(pdf, COLORS.surface);
+    setDraw(pdf, COLORS.border);
+    pdf.setLineWidth(0.3);
+    pdf.roundedRect(M, ry, W - M * 2, blockH, 4, 4, "FD");
+
+    // Category chip
+    const cat = CATEGORY_LABEL[rule.category] ?? rule.category.toUpperCase();
+    setFill(pdf, COLORS.ember);
+    pdf.setFontSize(7);
+    const chipW = pdf.getTextWidth(cat) + 12;
+    pdf.roundedRect(M + 10, ry + 8, chipW, 12, 2, 2, "F");
+    setText(pdf, [20, 20, 20]);
+    pdf.setFont("helvetica", "bold");
+    pdf.text(cat, M + 16, ry + 16);
+
+    // Rule name
+    setText(pdf, COLORS.text);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(10);
+    pdf.text(rule.name, M + 16 + chipW, ry + 16);
+
+    // Rule id (right side)
+    setText(pdf, COLORS.muted);
+    pdf.setFont("courier", "normal");
+    pdf.setFontSize(7);
+    const idText = rule.id;
+    pdf.text(idText, W - M - pdf.getTextWidth(idText) - 10, ry + 16);
+
+    // Description
+    setText(pdf, COLORS.text);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+    descLines.forEach((ln: string, idx: number) => {
+      pdf.text(ln, M + 12, ry + 30 + idx * 10);
+    });
+
+    // Threshold
+    setText(pdf, COLORS.ember);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(8);
+    thrLines.forEach((ln: string, idx: number) => {
+      pdf.text(ln, M + 12, ry + 30 + descLines.length * 10 + idx * 10);
+    });
+
+    ry += blockH + 6;
   }
 
   // Footer on every page
