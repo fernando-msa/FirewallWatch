@@ -119,8 +119,8 @@ function parseLine(line: string, fmt: LogFormat): LogEvent | null {
     }
   }
 
-  if (!src && ips.length > 0) src = ips[0];
-  if (!dst && ips.length > 1) dst = ips[1];
+  if (!src && ips.length > 0) src = ips[0] ?? null;
+  if (!dst && ips.length > 1) dst = ips[1] ?? null;
 
   const action = pickAction(line);
   return {
