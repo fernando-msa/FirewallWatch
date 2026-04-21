@@ -40,6 +40,7 @@ export interface AttackPattern {
   severity: "low" | "medium" | "high";
   evidence: string[];
   count: number;
+  rawSamples: string[];
 }
 
 const IP_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
