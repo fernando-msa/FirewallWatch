@@ -1,5 +1,102 @@
 export type LogFormat = "iptables" | "cisco_asa" | "fortinet" | "generic";
 
+export const PARSER_VERSION = "1.3.0";
+
+export interface ParserRule {
+  id: string;
+  name: string;
+  description: string;
+  threshold: string;
+  category: "detection" | "scoring" | "format" | "pattern";
+}
+
+export const PARSER_RULES: ParserRule[] = [
+  {
+    id: "fmt-detect",
+    name: "Detecção de formato",
+    description: "Identifica iptables, Cisco ASA, Fortinet ou genérico via heurística sobre os primeiros 5KB.",
+    threshold: "regex sobre amostra inicial",
+    category: "format",
+  },
+  {
+    id: "ip-private-skip",
+    name: "Exclusão de IPs privados",
+    description: "Ignora IPs RFC1918, loopback e link-local na análise de origem.",
+    threshold: "10/8, 172.16/12, 192.168/16, 127/8, 169.254/16",
+    category: "detection",
+  },
+  {
+    id: "susp-deny-volume",
+    name: "Volume de bloqueios por IP",
+    description: "Marca o IP quando acumula muitos eventos negados.",
+    threshold: "≥ 10 negados (+ até 40 pts)",
+    category: "scoring",
+  },
+  {
+    id: "susp-deny-ratio",
+    name: "Proporção de bloqueios",
+    description: "Sinaliza IPs cuja maioria das tentativas é negada.",
+    threshold: "ratio > 60% e total ≥ 5 (+20 pts)",
+    category: "scoring",
+  },
+  {
+    id: "susp-port-fanout",
+    name: "Fan-out de portas",
+    description: "Sinaliza IPs que tocaram muitas portas distintas.",
+    threshold: "≥ 10 portas únicas (+25 pts)",
+    category: "scoring",
+  },
+  {
+    id: "susp-target-fanout",
+    name: "Fan-out de alvos",
+    description: "Sinaliza IPs que atingiram muitos destinos diferentes.",
+    threshold: "≥ 10 alvos únicos (+15 pts)",
+    category: "scoring",
+  },
+  {
+    id: "susp-volume",
+    name: "Volume total alto",
+    description: "Sinaliza IPs com alto número de requisições.",
+    threshold: "≥ 100 eventos (+15 pts)",
+    category: "scoring",
+  },
+  {
+    id: "susp-cutoff",
+    name: "Limiar de suspeita",
+    description: "Score mínimo para incluir um IP na lista de suspeitos.",
+    threshold: "score ≥ 20",
+    category: "scoring",
+  },
+  {
+    id: "pat-port-scan",
+    name: "Padrão · Port Scan",
+    description: "Detecta varredura horizontal de portas a partir do mesmo IP.",
+    threshold: "≥ 10 portas únicas por IP",
+    category: "pattern",
+  },
+  {
+    id: "pat-brute-force",
+    name: "Padrão · Brute Force",
+    description: "Detecta tentativas falhas em portas de autenticação (SSH/RDP/FTP/DB).",
+    threshold: "≥ 15 negados em portas 22/23/21/25/110/143/445/1433/3306/3389/5432",
+    category: "pattern",
+  },
+  {
+    id: "pat-deny-spike",
+    name: "Padrão · Volume anômalo de bloqueios",
+    description: "Sinaliza quando a taxa global de negação ultrapassa o normal.",
+    threshold: "denied/total > 40%",
+    category: "pattern",
+  },
+  {
+    id: "pat-ddos",
+    name: "Padrão · Possível DDoS",
+    description: "Sinaliza muitas origens distintas sobre a mesma porta.",
+    threshold: "≥ 50 IPs únicos por porta",
+    category: "pattern",
+  },
+];
+
 export interface LogEvent {
   timestamp: Date | null;
   src_ip: string | null;
