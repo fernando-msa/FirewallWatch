@@ -59,13 +59,13 @@ function Index() {
           suspicious_ips: result.suspiciousIps.length,
           risk_level: result.riskLevel,
           risk_score: result.riskScore,
-          summary: {
+          summary: JSON.parse(JSON.stringify({
             patterns: result.patterns,
             topPorts: result.topPorts,
             topActions: result.topActions,
             timeline: result.timeline,
             suspiciousIps: result.suspiciousIps,
-          },
+          })),
         },
       ]);
       if (error) console.error(error);
