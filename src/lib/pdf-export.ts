@@ -111,6 +111,15 @@ export async function exportAnalysisPdf(opts: {
     82,
   );
 
+  // File integrity (SHA-256)
+  if (fileHash) {
+    const sizeStr = fileSize != null ? ` · ${(fileSize / 1024).toFixed(1)} KB` : "";
+    pdf.setFont("courier", "normal");
+    pdf.setFontSize(7);
+    setText(pdf, COLORS.muted);
+    pdf.text(`SHA-256: ${fileHash}${sizeStr}`, M, 94);
+  }
+
   // Active filter summary
   const filterParts: string[] = [];
   if (f.minScore > 0) filterParts.push(`score ≥ ${f.minScore}`);
