@@ -101,6 +101,22 @@ export async function exportAnalysisPdf(opts: {
     82,
   );
 
+  // Active filter summary
+  const filterParts: string[] = [];
+  if (f.minScore > 0) filterParts.push(`score ≥ ${f.minScore}`);
+  if (f.severities.length < 3)
+    filterParts.push(
+      `severidade: ${f.severities.map((s) => RISK_LABEL[s] ?? s).join(", ")}`,
+    );
+  if (!f.includeCharts) filterParts.push("sem gráficos");
+  if (!f.includeEvidence) filterParts.push("sem evidências");
+  if (filterParts.length > 0) {
+    setText(pdf, COLORS.ember);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(8);
+    pdf.text(`Filtros: ${filterParts.join(" · ")}`, M, 96);
+  }
+
   // Risk badge
   const rc = riskColor(summary.riskLevel);
   setFill(pdf, rc);
