@@ -159,26 +159,98 @@ export async function exportAnalysisPdf(opts: {
   // Charts snapshot
   if (chartsEl && f.includeCharts) {
     try {
-      const canvas = await html2canvas(chartsEl, {
-        backgroundColor: "#161616",
-        scale: 2,
-        logging: false,
-        useCORS: true,
-      });
-      const imgData = canvas.toDataURL("image/png");
-      const imgW = W - M * 2;
-      const imgH = (canvas.height * imgW) / canvas.width;
-      const maxH = H - y - M;
-      const finalH = Math.min(imgH, maxH);
-      const finalW = (canvas.width * finalH) / canvas.height;
-      const xCenter = M + (imgW - finalW) / 2;
+      // Force a wide, fixed render width so ResponsiveContainer charts
+      // don't squish and clip legends/axis labels in narrow layouts.
+      const RENDER_WIDTH = 1400;
+      const prevWidth = chartsEl.style.width;
+      const prevMaxWidth = chartsEl.style.maxWidth;
+      chartsEl.style.width = `${RENDER_WIDTH}px`;
+      chartsEl.style.maxWidth = "none";
+
+      // Let recharts re-measure and re-render at the new width.
+      window.dispatchEvent(new Event("resize"));
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      await new Promise((r) => setTimeout(r, 350));
+
+      let canvas: HTMLCanvasElement;
+      try {
+        canvas = await html2canvas(chartsEl, {
+          backgroundColor: "#161616",
+          scale: 3, // higher DPI for crisp text
+          logging: false,
+          useCORS: true,
+          windowWidth: RENDER_WIDTH,
+          width: RENDER_WIDTH,
+          height: chartsEl.scrollHeight,
+          scrollX: 0,
+          scrollY: 0,
+        });
+      } finally {
+        chartsEl.style.width = prevWidth;
+        chartsEl.style.maxWidth = prevMaxWidth;
+        window.dispatchEvent(new Event("resize"));
+      }
 
       setText(pdf, COLORS.text);
       pdf.setFont("helvetica", "bold");
       pdf.setFontSize(12);
       pdf.text("Visualizações", M, y);
       y += 12;
-      pdf.addImage(imgData, "PNG", xCenter, y, finalW, finalH);
+
+      const imgW = W - M * 2;
+      const fullImgH = (canvas.height * imgW) / canvas.width;
+      const availableH = H - y - M;
+
+      if (fullImgH <= availableH) {
+        // Fits on the current page at native aspect ratio — no scaling, no cropping.
+        const imgData = canvas.toDataURL("image/png");
+        pdf.addImage(imgData, "PNG", M, y, imgW, fullImgH);
+      } else {
+        // Split the tall capture across multiple PDF pages, slicing the
+        // source canvas so nothing gets squashed or cut mid-chart.
+        // Page-height in source-canvas pixels:
+        const pxPerPdfPt = canvas.width / imgW;
+        let sourceY = 0;
+        let firstPage = true;
+        while (sourceY < canvas.height) {
+          const pageAvailH = firstPage ? availableH : H - M * 2;
+          const sliceH = Math.min(canvas.height - sourceY, pageAvailH * pxPerPdfPt);
+
+          const slice = document.createElement("canvas");
+          slice.width = canvas.width;
+          slice.height = sliceH;
+          const ctx = slice.getContext("2d");
+          if (ctx) {
+            ctx.fillStyle = "#161616";
+            ctx.fillRect(0, 0, slice.width, slice.height);
+            ctx.drawImage(
+              canvas,
+              0,
+              sourceY,
+              canvas.width,
+              sliceH,
+              0,
+              0,
+              canvas.width,
+              sliceH,
+            );
+          }
+          const sliceData = slice.toDataURL("image/png");
+          const sliceHpt = (sliceH / canvas.width) * imgW;
+          const drawY = firstPage ? y : M;
+          pdf.addImage(sliceData, "PNG", M, drawY, imgW, sliceHpt);
+
+          sourceY += sliceH;
+          if (sourceY < canvas.height) {
+            pdf.addPage();
+            setFill(pdf, COLORS.bg);
+            pdf.rect(0, 0, W, H, "F");
+            setFill(pdf, COLORS.ember);
+            pdf.rect(0, 0, W, 6, "F");
+          }
+          firstPage = false;
+        }
+      }
     } catch (e) {
       console.error("chart capture failed", e);
     }
