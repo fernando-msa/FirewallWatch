@@ -22,9 +22,16 @@ export function UploadZone({ onFile, loading }: Props) {
 
   return (
     <div
-      onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDrag(true);
+      }}
       onDragLeave={() => setDrag(false)}
-      onDrop={(e) => { e.preventDefault(); setDrag(false); handleFiles(e.dataTransfer.files); }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDrag(false);
+        handleFiles(e.dataTransfer.files);
+      }}
       onClick={() => inputRef.current?.click()}
       className={cn(
         "group relative cursor-pointer rounded-2xl border-2 border-dashed transition-all overflow-hidden",
@@ -36,7 +43,7 @@ export function UploadZone({ onFile, loading }: Props) {
       <input
         ref={inputRef}
         type="file"
-        accept=".txt,.log,.csv,text/plain,text/csv"
+        accept=".txt,.csv,text/plain,text/csv"
         className="hidden"
         onChange={(e) => handleFiles(e.target.files)}
       />
@@ -52,9 +59,9 @@ export function UploadZone({ onFile, loading }: Props) {
         {loading ? "Analisando logs…" : "Arraste seu arquivo de log"}
       </h3>
       <p className="text-sm text-muted-foreground max-w-md">
-        Suporta <span className="font-mono text-primary">.txt</span>,{" "}
-        <span className="font-mono text-primary">.log</span> e{" "}
-        <span className="font-mono text-primary">.csv</span> · iptables, pfSense, Cisco ASA, FortiGate ou genérico
+        Suporta <span className="font-mono text-primary">.txt</span> e{" "}
+        <span className="font-mono text-primary">.csv</span> · iptables, pfSense, Cisco ASA,
+        FortiGate ou genérico
       </p>
       <div className="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary/10 border border-primary/30 font-mono text-xs text-primary">
         ou clique para selecionar

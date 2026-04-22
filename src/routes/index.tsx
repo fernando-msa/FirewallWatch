@@ -6,7 +6,7 @@ import { UploadZone } from "@/components/firewall/UploadZone";
 import { Dashboard } from "@/components/firewall/Dashboard";
 import { HistoryList } from "@/components/firewall/HistoryList";
 import { Toaster } from "@/components/ui/sonner";
-import { analyzeEvents, parseLogText, getSessionId, type AnalysisSummary } from "@/lib/log-parser";
+import { getSessionId, type AnalysisSummary } from "@/lib/log-parser";
 import { supabase } from "@/integrations/supabase/client";
 import { Terminal, ShieldAlert, Activity } from "lucide-react";
 
@@ -14,9 +14,17 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "FireWatch — Análise de Logs de Firewall" },
-      { name: "description", content: "Faça upload de logs (.txt/.csv) e descubra IPs suspeitos, padrões de ataque e classificação de risco em segundos." },
+      {
+        name: "description",
+        content:
+          "Faça upload de logs (.txt/.csv) e descubra IPs suspeitos, padrões de ataque e classificação de risco em segundos.",
+      },
       { property: "og:title", content: "FireWatch — Análise de Logs de Firewall" },
-      { property: "og:description", content: "Análise instantânea de logs com dashboard de risco, detecção de port scan, brute force e DDoS." },
+      {
+        property: "og:description",
+        content:
+          "Análise instantânea de logs com dashboard de risco, detecção de port scan, brute force e DDoS.",
+      },
     ],
   }),
   component: Index,
@@ -37,47 +45,42 @@ function Index() {
     }
     setLoading(true);
     try {
+      // Compute hash client-side for display/integrity-verification purposes only.
       const buf = await file.arrayBuffer();
       const hashBuf = await crypto.subtle.digest("SHA-256", buf);
       const hashHex = Array.from(new Uint8Array(hashBuf))
         .map((b) => b.toString(16).padStart(2, "0"))
         .join("");
-      const text = new TextDecoder("utf-8", { fatal: false }).decode(buf);
-      const { events, format } = parseLogText(text);
-      if (events.length === 0) {
-        toast.error("Não foi possível extrair eventos do arquivo.");
-        setLoading(false);
+
+      // Send the file to the backend Edge Function for parsing, analysis and persistence.
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("session_id", getSessionId());
+
+      const { data, error } = await supabase.functions.invoke("analyze-log", {
+        body: formData,
+      });
+
+      if (error) {
+        // Attempt to surface the specific error message returned by the function.
+        let msg = "Erro ao analisar o arquivo.";
+        try {
+          const errBody = (await (error as { context?: Response }).context?.json()) as
+            | { error?: string }
+            | undefined;
+          if (errBody?.error) msg = errBody.error;
+        } catch {
+          // fall back to generic message
+        }
+        toast.error(msg);
         return;
       }
-      const result = analyzeEvents(events, format);
+
+      const result = data as AnalysisSummary;
       setSummary(result);
       setFilename(file.name);
       setFileHash(hashHex);
       setFileSize(file.size);
-
-      // Persist summary
-      const { error } = await supabase.from("log_analyses").insert([
-        {
-          session_id: getSessionId(),
-          filename: file.name,
-          format: result.format,
-          total_events: result.total,
-          denied_count: result.denied,
-          accepted_count: result.accepted,
-          unique_ips: result.uniqueIps,
-          suspicious_ips: result.suspiciousIps.length,
-          risk_level: result.riskLevel,
-          risk_score: result.riskScore,
-          summary: JSON.parse(JSON.stringify({
-            patterns: result.patterns,
-            topPorts: result.topPorts,
-            topActions: result.topActions,
-            timeline: result.timeline,
-            suspiciousIps: result.suspiciousIps,
-          })),
-        },
-      ]);
-      if (error) console.error(error);
       setHistoryKey((k) => k + 1);
       toast.success(`Análise concluída — risco ${result.riskLevel.toUpperCase()}`);
     } catch (e) {
@@ -89,11 +92,7 @@ function Index() {
   };
 
   const loadHistory = async (id: string) => {
-    const { data, error } = await supabase
-      .from("log_analyses")
-      .select("*")
-      .eq("id", id)
-      .single();
+    const { data, error } = await supabase.from("log_analyses").select("*").eq("id", id).single();
     if (error || !data) {
       toast.error("Não foi possível carregar a análise.");
       return;
@@ -127,16 +126,19 @@ function Index() {
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/30 bg-primary/10 mb-6">
                 <Terminal className="h-3.5 w-3.5 text-primary" />
                 <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-primary">
-                  Análise local · sem expor seus logs
+                  Análise segura · processamento server-side
                 </span>
               </div>
               <h1 className="font-mono text-4xl md:text-5xl font-bold leading-tight mb-4">
-                Detecte <span className="text-primary text-glow-ember">ameaças</span><br />nos seus logs de firewall
+                Detecte <span className="text-primary text-glow-ember">ameaças</span>
+                <br />
+                nos seus logs de firewall
               </h1>
               <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
                 Envie um arquivo <span className="font-mono text-foreground">.txt</span> ou{" "}
-                <span className="font-mono text-foreground">.csv</span>. Identificamos IPs suspeitos, tentativas de
-                acesso negado e padrões de ataque com classificação automática de risco.
+                <span className="font-mono text-foreground">.csv</span>. Identificamos IPs
+                suspeitos, tentativas de acesso negado e padrões de ataque com classificação
+                automática de risco.
               </p>
             </section>
 
@@ -173,7 +175,12 @@ function Index() {
             summary={summary}
             fileHash={fileHash}
             fileSize={fileSize}
-            onReset={() => { setSummary(null); setFilename(null); setFileHash(null); setFileSize(null); }}
+            onReset={() => {
+              setSummary(null);
+              setFilename(null);
+              setFileHash(null);
+              setFileSize(null);
+            }}
           />
         )}
 
@@ -186,7 +193,15 @@ function Index() {
   );
 }
 
-function Feature({ Icon, title, desc }: { Icon: React.ComponentType<{ className?: string }>; title: string; desc: string }) {
+function Feature({
+  Icon,
+  title,
+  desc,
+}: {
+  Icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  desc: string;
+}) {
   return (
     <div className="rounded-xl border border-border bg-surface/40 p-5 hover:border-primary/40 transition-colors">
       <Icon className="h-5 w-5 text-primary mb-3" />
