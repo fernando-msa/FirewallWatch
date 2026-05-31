@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getSessionId } from "@/lib/log-parser";
 import { History, Trash2, FileText } from "lucide-react";
 import { RiskBadge } from "./RiskBadge";
+import { toast } from "sonner";
 
 interface HistoryItem {
   id: string;
@@ -34,7 +35,11 @@ export function HistoryList({ refreshKey, onSelect }: Props) {
       .eq("session_id", sid)
       .order("created_at", { ascending: false })
       .limit(20);
-    if (!error && data) setItems(data as HistoryItem[]);
+    if (error) {
+      toast.error("Erro ao carregar histórico.");
+    } else if (data) {
+      setItems(data as HistoryItem[]);
+    }
     setLoading(false);
   };
 
@@ -43,7 +48,11 @@ export function HistoryList({ refreshKey, onSelect }: Props) {
   }, [refreshKey]);
 
   const remove = async (id: string) => {
-    await supabase.from("log_analyses").delete().eq("id", id);
+    const { error } = await supabase.from("log_analyses").delete().eq("id", id);
+    if (error) {
+      toast.error("Erro ao excluir análise.");
+      return;
+    }
     setItems((prev) => prev.filter((p) => p.id !== id));
   };
 

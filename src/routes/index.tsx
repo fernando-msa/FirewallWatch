@@ -92,28 +92,32 @@ function Index() {
   };
 
   const loadHistory = async (id: string) => {
-    const { data, error } = await supabase.from("log_analyses").select("*").eq("id", id).single();
-    if (error || !data) {
-      toast.error("Não foi possível carregar a análise.");
-      return;
+    try {
+      const { data, error } = await supabase.from("log_analyses").select("*").eq("id", id).single();
+      if (error || !data) {
+        toast.error("Não foi possível carregar a análise.");
+        return;
+      }
+      const s = data.summary as Record<string, unknown>;
+      setSummary({
+        format: data.format as AnalysisSummary["format"],
+        total: data.total_events,
+        denied: data.denied_count,
+        accepted: data.accepted_count,
+        uniqueIps: data.unique_ips,
+        suspiciousIps: (s.suspiciousIps as AnalysisSummary["suspiciousIps"]) ?? [],
+        topPorts: (s.topPorts as AnalysisSummary["topPorts"]) ?? [],
+        topActions: (s.topActions as AnalysisSummary["topActions"]) ?? [],
+        timeline: (s.timeline as AnalysisSummary["timeline"]) ?? [],
+        patterns: (s.patterns as AnalysisSummary["patterns"]) ?? [],
+        riskLevel: data.risk_level as AnalysisSummary["riskLevel"],
+        riskScore: data.risk_score,
+      });
+      setFilename(data.filename);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      toast.error("Erro ao carregar a análise.");
     }
-    const s = data.summary as Record<string, unknown>;
-    setSummary({
-      format: data.format as AnalysisSummary["format"],
-      total: data.total_events,
-      denied: data.denied_count,
-      accepted: data.accepted_count,
-      uniqueIps: data.unique_ips,
-      suspiciousIps: (s.suspiciousIps as AnalysisSummary["suspiciousIps"]) ?? [],
-      topPorts: (s.topPorts as AnalysisSummary["topPorts"]) ?? [],
-      topActions: (s.topActions as AnalysisSummary["topActions"]) ?? [],
-      timeline: (s.timeline as AnalysisSummary["timeline"]) ?? [],
-      patterns: (s.patterns as AnalysisSummary["patterns"]) ?? [],
-      riskLevel: data.risk_level as AnalysisSummary["riskLevel"],
-      riskScore: data.risk_score,
-    });
-    setFilename(data.filename);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (

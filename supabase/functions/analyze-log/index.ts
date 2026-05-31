@@ -10,8 +10,10 @@ const MAX_BYTES = 25 * 1024 * 1024; // 25 MB
 const ALLOWED_EXTENSIONS = new Set(["txt", "csv"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "*";
+
 const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -478,7 +480,7 @@ Deno.serve(async (req: Request) => {
   const { error: dbError } = await db.from("log_analyses").insert([
     {
       session_id: sessionId,
-      filename: file.name,
+      filename: file.name.replace(/[^a-z0-9._\-()[\] ]+/gi, "_").slice(0, 255),
       format: summary.format,
       total_events: summary.total,
       denied_count: summary.denied,
